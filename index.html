@@ -1378,8 +1378,10 @@
         <i class="bi bi-music-note-beamed" id="music-icon"></i>
     </button>
 
-    <!-- Background Music (Birthday tune - using a free source) -->
-    <audio id="bg-music" loop>
+    <!-- Background Music (Birthday tune) -->
+    <audio id="bg-music" loop preload="auto">
+        <source src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_8cb749d484.mp3?filename=happy-birthday-music-box-113881.mp3" type="audio/mpeg">
+        <source src="https://cdn.pixabay.com/download/audio/2024/11/04/audio_4956b4edd1.mp3?filename=happy-birthday-to-you-acoustic-guitar-250307.mp3" type="audio/mpeg">
         <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg">
     </audio>
 
@@ -1566,12 +1568,20 @@
                 if (Math.random() > 0.6) launchEmojis();
             }, 8000);
 
-            // Try autoplay music
+            // Play music with high volume and auto-resume
             const music = document.getElementById('bg-music');
-            music.volume = 0.3;
+            music.volume = 0.85;
             music.play().then(() => {
                 document.getElementById('music-toggle').classList.add('playing');
-            }).catch(() => { });
+            }).catch(() => {
+                // If autoplay blocked, play on next user interaction
+                document.addEventListener('click', function resumeMusic() {
+                    music.play().then(() => {
+                        document.getElementById('music-toggle').classList.add('playing');
+                    }).catch(() => {});
+                    document.removeEventListener('click', resumeMusic);
+                });
+            });
         });
 
         // ============================================
@@ -1603,21 +1613,69 @@
         // ============================================
         // MUSIC TOGGLE
         // ============================================
+        let musicUserPaused = false;
+
         function toggleMusic() {
             const music = document.getElementById('bg-music');
             const btn = document.getElementById('music-toggle');
             const icon = document.getElementById('music-icon');
 
             if (music.paused) {
+                musicUserPaused = false;
                 music.play();
                 btn.classList.add('playing');
                 icon.className = 'bi bi-music-note-beamed';
             } else {
+                musicUserPaused = true;
                 music.pause();
                 btn.classList.remove('playing');
                 icon.className = 'bi bi-pause-fill';
             }
         }
+
+        // Auto-resume if music stops unexpectedly (stall/buffer)
+        (function () {
+            const music = document.getElementById('bg-music');
+
+            // Resume on stall or pause (unless user paused)
+            music.addEventListener('stalled', () => {
+                if (!musicUserPaused && hasOpened) {
+                    setTimeout(() => music.play().catch(() => {}), 1000);
+                }
+            });
+
+            music.addEventListener('pause', () => {
+                if (!musicUserPaused && hasOpened) {
+                    setTimeout(() => music.play().catch(() => {}), 500);
+                }
+            });
+
+            music.addEventListener('ended', () => {
+                // Force loop restart if loop attribute fails
+                music.currentTime = 0;
+                if (!musicUserPaused && hasOpened) {
+                    music.play().catch(() => {});
+                }
+            });
+
+            music.addEventListener('error', () => {
+                // Try next source or reload
+                console.log('Music error, attempting reload...');
+                if (!musicUserPaused && hasOpened) {
+                    setTimeout(() => {
+                        music.load();
+                        music.play().catch(() => {});
+                    }, 2000);
+                }
+            });
+
+            // Visibility change: resume when user returns to tab
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && !musicUserPaused && hasOpened) {
+                    music.play().catch(() => {});
+                }
+            });
+        })();
 
         // ============================================
         // SCROLL REVEAL
